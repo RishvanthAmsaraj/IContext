@@ -201,20 +201,29 @@ html, body {
 }
 
 .stage-view img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
-  display: block;
 }
+.stage-view img[hidden] { display: none; }
 
 .stage-empty {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  max-width: 92%;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   color: var(--text-faint);
   text-align: center;
-  padding: 40px 20px;
+  padding: 24px;
 }
 
 .reticle {
@@ -234,6 +243,10 @@ html, body {
 .empty-sub {
   margin: 0;
   font-size: 12.5px;
+  line-height: 1.5;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--text-faint);
 }
 
 .stage-controls {
