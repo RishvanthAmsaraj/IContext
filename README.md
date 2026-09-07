@@ -119,6 +119,26 @@ Input (Webcam / Video / Image)
 
 ---
 
+## Web Dashboard
+
+IContext ships with a browser-based console that streams the live annotated
+feed alongside detection telemetry, scene context, and scene descriptions.
+
+```bash
+python web/server.py            # then open http://localhost:8503
+```
+
+- **Live Camera** — real-time webcam analysis streamed to the browser
+- **Run Video** — point it at a video file path and watch the pipeline live
+- **Upload Image** — analyze a static image; results appear in the stage
+- **Describe Scene** — triggers a Florence-2 caption on demand (the first
+  call downloads the model, ~1 GB, once)
+- Detections panel shows track IDs, confidence meters, and reclassification
+  badges; the event log records reclassifications and re-identifications
+
+The dashboard is purely additive: the CLI pipeline runs unchanged
+(`python src/i_context.py`).
+
 ## The "Phone vs Remote" Demo
 
 This is the most illustrative demonstration of the reclassification system:

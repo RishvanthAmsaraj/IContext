@@ -13,6 +13,7 @@ import mediapipe as mp
 from collections import Counter
 import os
 import argparse
+import time
 
 # Import the context analyzer
 from context_analyzer import ContextAnalyzer
@@ -22,6 +23,22 @@ from caption_parser import extract_objects_from_caption, merge_object_lists
 MODEL_PATH = 'yolov8n.pt'
 CONFIDENCE_THRESHOLD = 0.5
 CAMERA_INDEX = 0
+
+# --- Web dashboard telemetry (additive side-channel) ---
+# The web UI sets TELEMETRY_ENABLED; process_frame then publishes structured
+# detections into LAST_FRAME_INFO and significant events into EVENT_LOG.
+# Off by default — zero impact on CLI behaviour.
+TELEMETRY_ENABLED = False
+LAST_FRAME_INFO: dict = {}
+EVENT_LOG: list = []
+
+
+def _log_event(kind: str, **payload):
+    """Record an event for the web dashboard (reclassify, reidentify, ...)."""
+    if TELEMETRY_ENABLED:
+        EVENT_LOG.append({"ts": time.time(), "kind": kind, **payload})
+        if len(EVENT_LOG) > 200:
+            del EVENT_LOG[0]
 
 # --- Initialization ---
 print("Initializing models...")
@@ -180,6 +197,7 @@ def process_frame(frame, tracked_objects_state, interaction_votes):
     # 1. YOLO Object Detection with Tracking
     yolo_results = yolo_model.track(frame, conf=CONFIDENCE_THRESHOLD, verbose=False, persist=True)
     detected_objects = []
+    detections_telemetry = []
     person_boxes = []  # Store (x1, y1, x2, y2) for people
     # Store tracked object info: {track_id: (class_name, box)}
     tracked_boxes = {}
@@ -209,6 +227,16 @@ def process_frame(frame, tracked_objects_state, interaction_votes):
             else:
                 label = f"{display_name}: {confidence:.2f}"
 
+            if TELEMETRY_ENABLED:
+                detections_telemetry.append({
+                    "track_id": track_id,
+                    "class": class_name,
+                    "display_name": display_name,
+                    "confidence": round(confidence, 3),
+                    "box": [x1, y1, x2, y2],
+                    "reclassified": display_name != class_name,
+                })
+
             # Draw bounding box
             color = (0, 255, 0) if class_name != "person" else (255, 0, 0)
             # Use a different color if reclassified
@@ -217,8 +245,11 @@ def process_frame(frame, tracked_objects_state, interaction_votes):
             cv2.rectangle(frame, (x1, y1), (x2, y2), color, 3)  # Thicker box
             # Draw label with filled background for visibility
             (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
-            cv2.rectangle(frame, (x1, y1 - th - 10), (x1 + tw + 6, y1), color, -1)
-            cv2.putText(frame, label, (x1 + 3, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 2)
+            lx = x1
+            if lx + tw + 6 > frame_w:  # keep labels inside the frame edge
+                lx = max(0, frame_w - tw - 6)
+            cv2.rectangle(frame, (lx, y1 - th - 10), (lx + tw + 6, y1), color, -1)
+            cv2.putText(frame, label, (lx + 3, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 2)
 
             if class_name == "person":
                 person_boxes.append((x1, y1, x2, y2))
@@ -293,13 +324,19 @@ def process_frame(frame, tracked_objects_state, interaction_votes):
                     if orig_name == "remote" and votes["phone_ear"] > 15:
                         tracked_objects_state[track_id] = "cell phone"
                         print(f"Reclassified ID:{track_id} from 'remote' to 'cell phone'")
+                        _log_event("reclassify", track_id=track_id, before=orig_name,
+                                   after="cell phone", reason="phone_ear")
                     # Reclassify "remote" as "keyboard" if typing
                     elif orig_name == "remote" and votes["typing"] > 20:
                         tracked_objects_state[track_id] = "keyboard"
                         print(f"Reclassified ID:{track_id} from 'remote' to 'keyboard'")
+                        _log_event("reclassify", track_id=track_id, before=orig_name,
+                                   after="keyboard", reason="typing")
                     # Reclassify ambiguous items being held as "phone"
                     elif orig_name in ["remote", "cell phone"] and votes["phone_ear"] > 10:
                         tracked_objects_state[track_id] = "cell phone"
+                        _log_event("reclassify", track_id=track_id, before=orig_name,
+                                   after="cell phone", reason="held")
 
     # Decay old votes slightly to allow for changing behavior
     for track_id in interaction_votes:
@@ -330,6 +367,15 @@ def process_frame(frame, tracked_objects_state, interaction_votes):
 
     unique_objects = list(set(display_objects))
     context = generate_dynamic_context(unique_objects, person_states, has_face)
+
+    if TELEMETRY_ENABLED:
+        LAST_FRAME_INFO.update({
+            "detections": detections_telemetry,
+            "objects": list(set(display_objects)),
+            "context": context,
+            "person_states": list(person_states),
+            "frame_size": [frame_w, frame_h],
+        })
 
     return frame, context, detected_objects, tracked_objects_state, interaction_votes
 
@@ -405,8 +451,74 @@ def try_reidentify(new_track_id, new_class_name, tracked_objects_state, interact
             tracked_objects_state[new_track_id] = lost_data["reclassified_name"]
             print(f"Re-identified ID:{new_track_id} as previously lost ID:{lost_id} "
                   f"({lost_data['class_name']} -> {lost_data['reclassified_name']})")
+            _log_event("reidentify", track_id=new_track_id, previous_id=lost_id,
+                       class_name=lost_data["class_name"])
         # Remove from buffer
         del lost_objects_buffer[lost_id]
+
+
+def _put_wrapped(frame, text, y0, max_w, font, scale, color, thickness, line_gap):
+    """Draw text wrapped to max_w pixels. Returns the y after the last line."""
+    words = text.split(' ')
+    line = ''
+    y = y0
+    for word in words:
+        test_line = (line + ' ' + word).strip()
+        (tw, _), _ = cv2.getTextSize(test_line, font, scale, thickness)
+        if tw > max_w and line:
+            cv2.putText(frame, line, (14, y), font, scale, color, thickness, cv2.LINE_AA)
+            line = word
+            y += line_gap
+        else:
+            line = test_line
+    if line:
+        cv2.putText(frame, line, (14, y), font, scale, color, thickness, cv2.LINE_AA)
+        y += line_gap
+    return y
+
+
+def draw_overlays(frame, context, caption=None, objects=None, live=False):
+    """Slim, semi-transparent overlays: top brand/context panel and bottom
+    object-count strip. Refined 'vision console' look (no solid black bars)."""
+    h, w = frame.shape[:2]
+
+    # --- Top panel: brand + context (+ VLM caption) ---
+    banner_h = 92 if caption else 50
+    overlay = frame.copy()
+    cv2.rectangle(overlay, (0, 0), (w, banner_h), (12, 16, 13), -1)
+    frame[:banner_h] = cv2.addWeighted(overlay[:banner_h], 0.68, frame[:banner_h], 0.32, 0)
+
+    title = "ICONTEXT  |  LIVE ANALYSIS" if live else "ICONTEXT  |  SCENE ANALYSIS"
+    cv2.putText(frame, title, (14, 19), cv2.FONT_HERSHEY_SIMPLEX, 0.40,
+                (110, 235, 190), 1, cv2.LINE_AA)
+    y = _put_wrapped(frame, context, 41, w - 28, cv2.FONT_HERSHEY_SIMPLEX, 0.42,
+                     (234, 238, 234), 1, 15)
+    if caption:
+        _put_wrapped(frame, "VLM: " + caption, y + 3, w - 28,
+                     cv2.FONT_HERSHEY_SIMPLEX, 0.38, (125, 211, 252), 1, 13)
+
+    # --- Bottom strip: object counts (YOLO + VLM) ---
+    if objects or caption:
+        vlm_objects = extract_objects_from_caption(caption) if caption else []
+        merged = merge_object_lists(objects or [], vlm_objects)
+        yolo_only = [o for o in merged if not o.startswith("[VLM]")]
+        vlm_only = [o for o in merged if o.startswith("[VLM]")]
+        bar_h = 40 if vlm_only else 24
+        overlay = frame.copy()
+        cv2.rectangle(overlay, (0, h - bar_h), (w, h), (12, 16, 13), -1)
+        frame[h - bar_h:] = cv2.addWeighted(
+            overlay[h - bar_h:], 0.68, frame[h - bar_h:], 0.32, 0)
+
+        counts = Counter(yolo_only)
+        detect_text = "  ".join(f"{obj}x{n}" for obj, n in counts.items())
+        cv2.putText(frame, "DETECT  " + detect_text, (14, h - bar_h + 15),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.38, (110, 235, 190), 1, cv2.LINE_AA)
+        if vlm_only:
+            vcounts = Counter(vlm_only)
+            vlm_text = "  ".join(
+                f"{obj.replace('[VLM] ', '')}x{n}" for obj, n in vcounts.items())
+            cv2.putText(frame, "VLM+    " + vlm_text, (14, h - bar_h + 32),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.38, (125, 211, 252), 1, cv2.LINE_AA)
 
 
 def parse_args():
@@ -464,65 +576,8 @@ def main():
         # Save the result
         out_path = "results/image_analysis.jpg"
 
-        # Draw context overlay at the top (same as live mode)
-        h, w = processed_frame.shape[:2]
-        # Determine banner height based on context length
-        banner_h = 60
-        if florence_caption:
-            banner_h = 110  # More space for VLM description
-        cv2.rectangle(processed_frame, (0, 0), (w, banner_h), (0, 0, 0), -1)
-        cv2.putText(processed_frame, "IContext Analysis", (10, 18),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 0), 1, cv2.LINE_AA)
-        # Wrap context text
-        y_offset = 38
-        words = context.split(' ')
-        line = ""
-        for word in words:
-            test_line = line + word + " "
-            (tw, _), _ = cv2.getTextSize(test_line, cv2.FONT_HERSHEY_SIMPLEX, 0.4, 1)
-            if tw > w - 20:
-                cv2.putText(processed_frame, line, (10, y_offset),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA)
-                line = word + " "
-                y_offset += 14
-            else:
-                line = test_line
-        cv2.putText(processed_frame, line, (10, y_offset),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA)
-
-        # Draw Florence-2 caption if available
-        if florence_caption:
-            y_offset = 60
-            cv2.putText(processed_frame, "Florence-2:", (10, y_offset),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 255, 255), 1, cv2.LINE_AA)
-            y_offset += 14
-            words = florence_caption.split(' ')
-            line = ""
-            for word in words:
-                test_line = line + word + " "
-                (tw, _), _ = cv2.getTextSize(test_line, cv2.FONT_HERSHEY_SIMPLEX, 0.35, 1)
-                if tw > w - 20:
-                    cv2.putText(processed_frame, line, (10, y_offset),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.35, (200, 200, 255), 1, cv2.LINE_AA)
-                    line = word + " "
-                    y_offset += 12
-                else:
-                    line = test_line
-            cv2.putText(processed_frame, line, (10, y_offset),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.35, (200, 200, 255), 1, cv2.LINE_AA)
-
-        # Draw object counts at the bottom (YOLO + VLM combined)
-        if objects or florence_caption:
-            # Merge YOLO objects with VLM-extracted objects
-            vlm_objects = []
-            if florence_caption:
-                vlm_objects = extract_objects_from_caption(florence_caption)
-            merged = merge_object_lists(objects, vlm_objects)
-            counts = Counter(merged)
-            counts_text = ", ".join([f"{obj}: {count}" for obj, count in counts.items()])
-            cv2.rectangle(processed_frame, (0, h - 25), (w, h), (0, 0, 0), -1)
-            cv2.putText(processed_frame, f"Objects: {counts_text}", (10, h - 8),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.4, (200, 200, 200), 1, cv2.LINE_AA)
+        # Slim semi-transparent overlays (shared with live mode)
+        draw_overlays(processed_frame, context, florence_caption, objects=objects)
 
         cv2.imwrite(out_path, processed_frame)
         print(f"\n=== Context Analysis ===")
@@ -602,81 +657,16 @@ def main():
             except Exception as e:
                 print(f"Florence-2 error: {e}")
 
-        # Draw overlays (same as image mode)
-        h, w = processed_frame.shape[:2]
-        banner_h = 110 if florence_caption else 60
-        cv2.rectangle(processed_frame, (0, 0), (w, banner_h), (0, 0, 0), -1)
-
-        # Title
-        cv2.putText(processed_frame, "IContext Live Analysis", (10, 18),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 0), 1, cv2.LINE_AA)
-
-        # Wrap context text
-        y_offset = 38
-        words = context.split(' ')
-        line = ""
-        for word in words:
-            test_line = line + word + " "
-            (tw, _), _ = cv2.getTextSize(test_line, cv2.FONT_HERSHEY_SIMPLEX, 0.4, 1)
-            if tw > w - 20:
-                cv2.putText(processed_frame, line, (10, y_offset),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA)
-                line = word + " "
-                y_offset += 14
-            else:
-                line = test_line
-        cv2.putText(processed_frame, line, (10, y_offset),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA)
-
-        # Draw Florence-2 caption if available
-        if florence_caption:
-            y_offset = 70
-            cv2.putText(processed_frame, "Florence-2:", (10, y_offset),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 255, 255), 1, cv2.LINE_AA)
-            y_offset += 14
-            words = florence_caption.split(' ')
-            line = ""
-            for word in words:
-                test_line = line + word + " "
-                (tw, _), _ = cv2.getTextSize(test_line, cv2.FONT_HERSHEY_SIMPLEX, 0.35, 1)
-                if tw > w - 20:
-                    cv2.putText(processed_frame, line, (10, y_offset),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.35, (200, 200, 255), 1, cv2.LINE_AA)
-                    line = word + " "
-                    y_offset += 12
-                else:
-                    line = test_line
-            cv2.putText(processed_frame, line, (10, y_offset),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.35, (200, 200, 255), 1, cv2.LINE_AA)
-
-        # Object counts at the bottom (YOLO + VLM combined)
+        # Slim semi-transparent overlays (shared with image mode)
         if objects or florence_caption:
-            vlm_objects = []
+            draw_overlays(processed_frame, context, florence_caption, objects=objects, live=True)
             if florence_caption:
-                vlm_objects = extract_objects_from_caption(florence_caption)
-            merged = merge_object_lists(objects, vlm_objects)
-
-            # Separate YOLO objects from VLM objects for distinct display
-            yolo_only = [o for o in merged if not o.startswith("[VLM]")]
-            vlm_only = [o for o in merged if o.startswith("[VLM]")]
-
-            # Count totals
-            bar_h = 45 if vlm_only else 25  # Make room for VLM line
-            cv2.rectangle(processed_frame, (0, h - bar_h), (w, h), (0, 0, 0), -1)
-
-            # YOLO objects line (white/gray)
-            yolo_counts = Counter(yolo_only)
-            yolo_text = "YOLO: " + ", ".join([f"{obj}: {count}" for obj, count in yolo_counts.items()])
-            cv2.putText(processed_frame, yolo_text, (10, h - bar_h + 15),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.4, (200, 200, 200), 1, cv2.LINE_AA)
-
-            # VLM objects line (cyan/yellow to stand out)
-            if vlm_only:
-                vlm_counts = Counter(vlm_only)
-                vlm_text = "VLM+:  " + ", ".join([f"{obj.replace('[VLM] ', '')}: {count}" for obj, count in vlm_counts.items()])
-                cv2.putText(processed_frame, vlm_text, (10, h - bar_h + 35),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 255, 255), 1, cv2.LINE_AA)
-                print(f"Florence-2 VLM objects: {vlm_only}")  # Log to console
+                vlm_only = [
+                    o for o in merge_object_lists(objects, extract_objects_from_caption(florence_caption))
+                    if o.startswith("[VLM]")
+                ]
+                if vlm_only:
+                    print(f"Florence-2 VLM objects: {vlm_only}")
 
         cv2.imshow('IContext - Advanced Scene Analysis', processed_frame)
 
