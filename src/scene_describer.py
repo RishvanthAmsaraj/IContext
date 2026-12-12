@@ -7,8 +7,8 @@ natural language descriptions of scenes, objects, and their relationships.
 
 import cv2
 import numpy as np
-from PIL import Image
 import torch
+from PIL import Image
 
 
 class SceneDescriber:

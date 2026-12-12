@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
+from icontext.backend.perception.tracker import DEFAULT_MARGIN, Tracker, decide
 from icontext.contract import Box, DetectionState
 from icontext.contract.detector import DetectorSpec
 from icontext.contract.fakes import FAKE_SPEC, make_detection
-from icontext.backend.perception.tracker import DEFAULT_MARGIN, Tracker, decide
 
 
 def confirmed(label="laptop", track_id=1, box=None, confidence=0.9):

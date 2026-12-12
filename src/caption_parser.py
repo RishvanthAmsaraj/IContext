@@ -11,7 +11,6 @@ can be added to the YOLO detection list for a more complete scene understanding.
 
 import re
 
-
 # Common English stop words and generic descriptors to filter out.
 # Anything in this set will not be considered a meaningful object.
 STOP_WORDS = {
@@ -32,7 +31,7 @@ STOP_WORDS = {
     "near", "next", "outside", "inside", "along",
     # Conjunctions
     "and", "or", "but", "so", "because", "as", "until", "while", "if", "than",
-    "that", "which", "who", "whom", "whose",
+    "which", "who", "whom", "whose",
     # Adverbs
     "not", "only", "also", "just", "now", "then", "here", "there", "where",
     "when", "very", "too", "still", "already", "always", "never", "often",
@@ -55,7 +54,7 @@ STOP_WORDS = {
     "man", "woman", "person", "people", "guy", "girl", "boy", "child",
     "someone", "anyone", "everyone", "nobody", "men", "women", "children",
     # Florence-2 specific filler words
-    "there", "made", "make", "color", "colored", "them", "it", "its",
+    "made", "make", "color", "colored", "them", "it",
 }
 
 

@@ -8,6 +8,7 @@ the potential context or activity based on predefined rules.
 import json
 import os
 
+
 class ContextAnalyzer:
     """Analyzes detected objects to infer context."""
 
@@ -45,7 +46,7 @@ class ContextAnalyzer:
 
         if rules_path and os.path.exists(rules_path):
             try:
-                with open(rules_path, 'r') as f:
+                with open(rules_path) as f:
                     loaded_rules = json.load(f)
                     # Convert lists to frozensets for consistent comparison
                     self.rules = {frozenset(k): v for k, v in loaded_rules.items()}

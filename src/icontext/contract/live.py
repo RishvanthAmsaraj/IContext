@@ -11,7 +11,7 @@ wording is a server deploy, not an app update.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Literal, Union
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -104,7 +104,7 @@ class EndSessionMessage(BaseModel):
 
 
 ClientMessage = Annotated[
-    Union[FrameMessage, DescribeMessage, EndSessionMessage],
+    FrameMessage | DescribeMessage | EndSessionMessage,
     Field(discriminator="type"),
 ]
 
@@ -200,13 +200,6 @@ class ErrorMessage(BaseModel):
 
 
 ServerMessage = Annotated[
-    Union[
-        PresentMessage,
-        CaptionMessage,
-        EventMessage,
-        HealthMessage,
-        SessionSavedMessage,
-        ErrorMessage,
-    ],
+    PresentMessage | CaptionMessage | EventMessage | HealthMessage | SessionSavedMessage | ErrorMessage,
     Field(discriminator="type"),
 ]

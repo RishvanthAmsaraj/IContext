@@ -13,7 +13,7 @@ from fastapi import FastAPI, WebSocket
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from ..contract import Box, Detection, DetectionState, FrameGeometry
+from ..contract import FrameGeometry
 from ..contract.fakes import FakeDetector
 from .live import LiveSession
 from .perception.pipeline import Pipeline

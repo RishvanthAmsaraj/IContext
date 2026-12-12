@@ -1,0 +1,85 @@
+.tag {
+  position: absolute;
+  white-space: nowrap;
+  font-family: var(--font-pixel);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  /* Square corners: the tag reads as a physical sticker in an otherwise
+     rounded interface. */
+  border-radius: 0;
+  padding: 5px 11px 7px;
+  font-size: 22px;
+  background: var(--hud-tag-bg);
+  color: #fff;
+  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.28);
+}
+
+.tentative {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 17px;
+  padding: 4px 9px 6px;
+}
+
+.meta {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--hud-accent);
+  padding: 4px 9px 5px;
+  text-shadow: none;
+}
+
+.reclassified {
+  color: var(--hud-accent);
+}
+
+.box {
+  position: absolute;
+  pointer-events: none;
+}
+
+.corner {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  border: var(--hud-bracket);
+}
+
+.topLeft {
+  top: 0;
+  left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-top-left-radius: 12px;
+}
+
+.topRight {
+  top: 0;
+  right: 0;
+  border-left: 0;
+  border-bottom: 0;
+  border-top-right-radius: 12px;
+}
+
+.bottomLeft {
+  bottom: 0;
+  left: 0;
+  border-right: 0;
+  border-top: 0;
+  border-bottom-left-radius: 12px;
+}
+
+.bottomRight {
+  bottom: 0;
+  right: 0;
+  border-left: 0;
+  border-top: 0;
+  border-bottom-right-radius: 12px;
+}
+
+.dim {
+  opacity: 0.45;
+}

@@ -24,7 +24,6 @@ from ..contract import (
     CaptionMessage,
     ClientMessage,
     ErrorMessage,
-    EventMessage,
     FrameGeometry,
     FrameMessage,
     HealthMessage,
@@ -63,7 +62,6 @@ class LiveSession:
         await self._ws.accept()
         self._writer = asyncio.create_task(self._drain())
         try:
-            await self._send(HealthMessage(detector=self._pipeline.spec.model, pose="pending", describer="pending", captions="off"))
             await self._send(_health(self._pipeline))
             while True:
                 if time.monotonic() - self._last_message > IDLE_SECONDS:
@@ -71,7 +69,7 @@ class LiveSession:
                     break
                 try:
                     raw = await asyncio.wait_for(self._ws.receive_text(), timeout=10.0)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     continue
                 self._last_message = time.monotonic()
                 await self._handle(raw)

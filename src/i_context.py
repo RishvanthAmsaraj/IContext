@@ -6,18 +6,19 @@ person analysis (pose, hands, and face landmarks). It generates a dynamic
 collective context based on detected objects and the presence/pose of people.
 """
 
-import cv2
-import numpy as np
-from ultralytics import YOLO
-import mediapipe as mp
-from collections import Counter
-import os
 import argparse
+import os
 import time
+from collections import Counter
+
+import cv2
+import mediapipe as mp
+from ultralytics import YOLO
+
+from caption_parser import extract_objects_from_caption, merge_object_lists
 
 # Import the context analyzer
 from context_analyzer import ContextAnalyzer
-from caption_parser import extract_objects_from_caption, merge_object_lists
 
 # --- Configuration ---
 MODEL_PATH = 'yolov8n.pt'
@@ -76,6 +77,7 @@ print("Models loaded successfully.")
 
 # --- Interaction Helper Functions ---
 import math
+
 
 def calculate_distance(p1, p2):
     """Calculate Euclidean distance between two points."""
@@ -580,7 +582,7 @@ def main():
         draw_overlays(processed_frame, context, florence_caption, objects=objects)
 
         cv2.imwrite(out_path, processed_frame)
-        print(f"\n=== Context Analysis ===")
+        print("\n=== Context Analysis ===")
         print(f"Context: {context}")
         if florence_caption:
             vlm_objs = extract_objects_from_caption(florence_caption)

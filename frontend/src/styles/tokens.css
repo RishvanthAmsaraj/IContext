@@ -1,0 +1,89 @@
+/*
+ * Design tokens.
+ *
+ * The web surfaces and the live HUD are two densities of one system: the same
+ * palette, radius family, type pairing and accent. The web flows are light, the
+ * live view is dark because it sits over video.
+ *
+ * Values adapted from the "Name Tags" design handoff (MIT, Copyright (c) 2026
+ * Edrich Silva). See NOTICE.
+ */
+
+:root {
+  /* Color: web */
+  --ink: #131418;
+  --ground: #f3f3f0;
+  --ground-dots: rgba(19, 20, 24, 0.09);
+  --surface: #ffffff;
+  --muted: #5b5e66;
+  --border-strong: #cfd0d4;
+  --border: #e2e3e6;
+  --divider: #edeef0;
+  --track: #d3d4d8;
+  --accent: #ffd84d;
+  --tag-bg: rgba(19, 20, 24, 0.9);
+  --camera-bg: #1a1b20;
+  --camera-scrim: rgba(12, 13, 16, 0.5);
+  /* 6.1:1 on ground. */
+  --danger: #b42318;
+  --danger-soft: rgba(180, 35, 24, 0.08);
+  --ok: #1a7f4b;
+
+  /* Color: live view. The adjustable ones are overridden from the URL. */
+  --hud-tag-bg: rgba(0, 0, 0, 0.5);
+  --hud-accent: #ffd84d;
+  --hud-glass-bg: rgba(18, 20, 26, 0.5);
+  --hud-glass-blur: blur(30px) saturate(175%);
+  --hud-glass-border: 1px solid rgba(255, 255, 255, 0.26);
+  --hud-glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.1);
+  --hud-glass-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.05) 34%, rgba(255, 255, 255, 0) 58%);
+  --hud-caption-bg: rgba(12, 13, 17, 0.6);
+  --hud-caption-blur: blur(18px) saturate(140%);
+  --hud-caption-border: 1px solid rgba(255, 255, 255, 0.12);
+  --hud-pill-bg: rgba(18, 20, 26, 0.55);
+  --hud-pill-blur: blur(20px) saturate(160%);
+  --hud-pill-border: 1px solid rgba(255, 255, 255, 0.18);
+  --hud-live: #ff5a4f;
+  --hud-bracket: 3px solid rgba(255, 255, 255, 0.9);
+  --hud-letterbox: #0b0c0f;
+
+  /* Typography */
+  --font-sans: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-pixel: "Pixelify Sans", "Courier New", monospace;
+  --type-display: clamp(32px, 4.2vw, 62px);
+  --type-title: clamp(28px, 3.2vw, 44px);
+  --type-lead: clamp(16px, 1.3vw, 19px);
+  --type-input: 17px;
+  --type-button: 17px;
+  --type-label: 15px;
+  --type-item-title: 17px;
+  --type-item-body: 15px;
+  --type-small: 14px;
+  --type-small-xs: 13px;
+
+  /* Spacing, sizes, radius, elevation */
+  --gutter: clamp(20px, 5vw, 64px);
+  --gutter-content: clamp(20px, 5vw, 32px);
+  --header-pad: clamp(16px, 2.2vw, 28px);
+  --stack: clamp(18px, 2.2vw, 28px);
+  --stack-tight: 10px;
+  --field-gap: 8px;
+  --control-h: 56px;
+  --input-h: 54px;
+  --chip-h: 44px;
+  --radius-control: 14px;
+  --radius-card: 20px;
+  --radius-camera: 24px;
+  --radius-pill: 999px;
+  --shadow-card: 0 1px 2px rgba(19, 20, 24, 0.04), 0 10px 30px rgba(19, 20, 24, 0.05);
+  --shadow-photo: 0 1px 2px rgba(19, 20, 24, 0.08), 0 20px 44px rgba(19, 20, 24, 0.16);
+
+  /* Interaction */
+  --hover-darken: brightness(0.92);
+  --press-scale: 0.98;
+  --focus-ring: 3px solid var(--accent);
+  /* Under the ring: a ground gap, then an ink edge. The accent alone is
+     1.24:1 on ground, which is not enough to see. */
+  --focus-edge: 0 0 0 2px var(--ground), 0 0 0 6px var(--ink);
+  --ease: 80ms ease-out;
+}

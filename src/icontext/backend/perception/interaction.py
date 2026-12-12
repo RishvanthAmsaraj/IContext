@@ -59,9 +59,9 @@ class Votes:
     def add(self, action: Interaction) -> None:
         self.counts[action] += 1
 
-    def decay(self) -> None:
-        for action in self.counts:
-            self.counts[action] = max(0, self.counts[action] - VOTE_DECAY)
+    def decay(self, action: Interaction) -> None:
+        """Age one action's evidence. Only called for actions not seen this frame."""
+        self.counts[action] = max(0, self.counts[action] - VOTE_DECAY)
 
     def clear(self) -> None:
         for action in self.counts:
@@ -96,24 +96,30 @@ class InteractionEngine:
     reclassifications that just became certain, so the caller can log them.
     """
 
-    def __init__(self, scale: float = 1.0) -> None:
+    def __init__(self) -> None:
         self._votes: dict[int, Votes] = {}
-        self._scale = scale
 
     def update(
         self,
         hands: list[Hand],
         objects: dict[int, tuple[str, Box]],
         nose: tuple[float, float] | None,
+        scale: float = 1.0,
     ) -> list[tuple[int, str, str, Interaction]]:
         """Fold one frame in. Returns `(track_id, before, after, action)` for
-        each label that changed on this frame."""
+        each label that changed on this frame.
+
+        `scale` multiplies the pixel thresholds, so the same rules work at any
+        frame size rather than only at the 640px they were tuned on.
+        """
         changed: list[tuple[int, str, str, Interaction]] = []
+        observed: set[tuple[int, Interaction]] = set()
         for hand in hands:
             for track_id, (label, box) in objects.items():
-                action = classify(hand, box, nose, self._scale)
+                action = classify(hand, box, nose, scale)
                 if action is None:
                     continue
+                observed.add((track_id, action))
                 votes = self._votes.setdefault(track_id, Votes())
                 votes.add(action)
                 target = RECLASSIFICATIONS.get((label, action))
@@ -123,9 +129,13 @@ class InteractionEngine:
                 if new_label != label and votes.counts[action] >= needed:
                     changed.append((track_id, label, new_label, action))
 
-        # Decay after scoring, so this frame's evidence counts in full.
-        for votes in self._votes.values():
-            votes.decay()
+        # Only evidence that was *not* seen this frame decays. Decaying an
+        # action that is still happening would cancel its own vote and no
+        # label could ever change.
+        for track_id, votes in self._votes.items():
+            for action in votes.counts:
+                if (track_id, action) not in observed:
+                    votes.decay(action)
         for track_id in list(self._votes):
             if track_id not in objects:
                 del self._votes[track_id]

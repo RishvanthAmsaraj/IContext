@@ -1,8 +1,8 @@
-import cv2
-from ultralytics import YOLO
-import numpy as np
 import os
 from collections import Counter
+
+import cv2
+from ultralytics import YOLO
 
 from context_analyzer import ContextAnalyzer
 

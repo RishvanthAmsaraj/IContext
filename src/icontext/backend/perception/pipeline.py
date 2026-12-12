@@ -12,8 +12,6 @@ import time
 from dataclasses import dataclass, field
 
 from ...contract import (
-    Box,
-    Detection,
     DetectionState,
     EventMessage,
     FrameGeometry,
@@ -23,7 +21,7 @@ from ...contract import (
 from ...contract.detector import Detector, DetectorSpec, validate_detections
 from ..context import rules
 from .interaction import Hand, InteractionEngine
-from .stages import DescriberStage, PoseResult, PoseStage
+from .stages import DescriberStage, PoseStage
 from .tracker import Tracker
 
 log = logging.getLogger(__name__)
@@ -123,13 +121,17 @@ class Pipeline:
         by_id = {track.track_id: track for track in tracks if track.track_id is not None}
 
         if self.interaction is not None and hands:
+            # The pixel thresholds were tuned at 640px wide; scale them so the
+            # same rules hold at any frame size.
             scale = geometry.frame_width / 640
             objects = {
                 track_id: (track.label, track.box)
                 for track_id, track in by_id.items()
                 if track.label != "person"
             }
-            for track_id, before, after, action in self.interaction.update(hands, objects, nose):
+            for track_id, before, after, action in self.interaction.update(
+                hands, objects, nose, scale
+            ):
                 track = by_id.get(track_id)
                 if track is None:
                     continue

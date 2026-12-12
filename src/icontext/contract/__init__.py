@@ -9,6 +9,7 @@ from .geometry import Box, FrameGeometry
 from .live import (
     CaptionMessage,
     ClientMessage,
+    DescribeMessage,
     Detection,
     DetectionState,
     EndSessionMessage,
@@ -21,7 +22,6 @@ from .live import (
     PresentMessage,
     ServerMessage,
     SessionSavedMessage,
-    DescribeMessage,
 )
 
 __all__ = [
