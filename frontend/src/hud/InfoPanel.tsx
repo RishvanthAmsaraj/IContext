@@ -14,7 +14,7 @@ interface InfoPanelProps {
 export function InfoPanel({ context, objects, people, fps, latencyMs, detections }: InfoPanelProps) {
   const hasContent = Boolean(context) || objects.length > 0;
   return (
-    <aside className={styles.panel} aria-label="Scene summary">
+    <aside className={styles.panel} data-hud-chrome="panel" aria-label="Scene summary">
       <span className={styles.sheen} aria-hidden="true" />
       <h2 className={styles.title}>Scene</h2>
       <p className={hasContent ? styles.context : styles.empty} aria-live="polite">

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import logging
 import time
 from typing import Any
@@ -157,7 +158,8 @@ class LiveSession:
     async def _close(self) -> None:
         if self._writer is not None:
             self._writer.cancel()
-        try:
+        # The socket may already be gone; the close message is best-effort.
+        with contextlib.suppress(Exception):
             await self._ws.send_text(
                 _server_adapter.dump_json(
                     SessionSavedMessage(
@@ -167,8 +169,6 @@ class LiveSession:
                     )
                 ).decode()
             )
-        except Exception:  # noqa: BLE001
-            pass
         self._pipeline.reset()
 
 

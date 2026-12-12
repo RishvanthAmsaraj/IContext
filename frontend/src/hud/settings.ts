@@ -28,6 +28,8 @@ export interface HudSettings {
   boxes: boolean;
   detail: boolean;
   mirror: boolean;
+  /** Draw a fixed scene instead of opening the camera. */
+  demo: boolean;
   /** Spread onto the stage, so an override reaches every descendant as a variable. */
   style: TokenStyle;
 }
@@ -60,6 +62,7 @@ export function readSettings(search: string): HudSettings {
     boxes: !off(params.get("boxes")),
     detail: !off(params.get("detail")),
     mirror: params.get("mirror") === "1",
+    demo: params.get("demo") === "1",
     style,
   };
 }

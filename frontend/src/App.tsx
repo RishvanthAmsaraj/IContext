@@ -8,6 +8,7 @@ export function App() {
       boxes={settings.boxes}
       detail={settings.detail}
       mirror={settings.mirror}
+      demo={settings.demo}
       style={settings.style}
     />
   );

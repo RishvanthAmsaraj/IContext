@@ -25,7 +25,7 @@ export function LivePill({ connected, camera, health }: LivePillProps) {
     { label: "Camera", on: camera },
   ];
   return (
-    <div className={styles.pill}>
+    <div className={styles.pill} data-hud-chrome="pill">
       <span className={`${styles.dot} ${connected ? "" : styles.idle}`} aria-hidden="true" />
       <span role="status">{connected ? "LIVE" : "CONNECTING"}</span>
       <span className={styles.divider} aria-hidden="true" />

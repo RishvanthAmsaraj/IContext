@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import type { EventMessage } from "../api/contract";
+import { DemoScene } from "./DemoScene";
 import { DetectionTags } from "./DetectionTags";
 import { STAGE_HEIGHT, STAGE_WIDTH, fitStage } from "./geometry";
 import styles from "./HudStage.module.css";
 import { InfoPanel } from "./InfoPanel";
 import { LivePill } from "./LivePill";
+import { DEMO_SCENE, useDemoTracks } from "./useDemoTracks";
 import { useLiveSession } from "./useLiveSession";
 
 interface HudStageProps {
   boxes: boolean;
   detail: boolean;
   mirror: boolean;
+  /** Draw a fixed scene instead of opening the camera. */
+  demo: boolean;
   /** Token overrides from the URL, spread onto the stage. */
   style: CSSProperties;
 }
@@ -37,12 +41,19 @@ function describeEvent(event: EventMessage): string {
  * Every position inside is in stage px, so the whole HUD scales as one frame
  * and no internal measurement drifts at any display size.
  */
-export function HudStage({ boxes, detail, mirror, style }: HudStageProps) {
+export function HudStage({ boxes, detail, mirror, demo, style }: HudStageProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [fit, setFit] = useState({ scale: 1, left: 0, top: 0 });
 
   const session = useLiveSession(videoRef, mirror);
+  const demoTracks = useDemoTracks();
+
+  const live = demo ? !session.started : session.started;
+  const tracks = demo ? demoTracks : session.tracks;
+  const context = demo ? DEMO_SCENE.context : (session.present?.context ?? "");
+  const objects = demo ? DEMO_SCENE.objects : (session.present?.objects ?? []);
+  const people = demo ? DEMO_SCENE.people : (session.present?.people ?? []);
 
   // Driven by a ResizeObserver on the element, not window.resize, so a kiosk
   // shell or device emulation is caught too.
@@ -69,6 +80,7 @@ export function HudStage({ boxes, detail, mirror, style }: HudStageProps) {
     <div className={styles.viewport} ref={viewportRef}>
       <div
         className={styles.stage}
+        data-hud-stage=""
         style={{
           ...style,
           transform: `translate(${fit.left}px, ${fit.top}px) scale(${fit.scale})`,
@@ -80,19 +92,21 @@ export function HudStage({ boxes, detail, mirror, style }: HudStageProps) {
           muted
           playsInline
           aria-label="Camera feed"
+          hidden={demo}
         />
-        {session.started && <DetectionTags tracks={session.tracks} boxes={boxes} detail={detail} />}
-        {session.started && (
+        {demo && <DemoScene />}
+        {live && <DetectionTags tracks={tracks} boxes={boxes} detail={detail} />}
+        {live && (
           <InfoPanel
-            context={session.present?.context ?? ""}
-            objects={session.present?.objects ?? []}
-            people={session.present?.people ?? []}
-            fps={session.fps}
-            latencyMs={session.present?.latency_ms ?? 0}
-            detections={session.tracks.length}
+            context={context}
+            objects={objects}
+            people={people}
+            fps={demo ? 3.0 : session.fps}
+            latencyMs={demo ? 12 : (session.present?.latency_ms ?? 0)}
+            detections={tracks.length}
           />
         )}
-        {session.started && (
+        {live && !demo && (
           <div className={styles.log} aria-live="polite">
             {recent.map((event, index) => (
               <div key={`${event.ts}-${index}`} className={styles.logRow}>
@@ -104,7 +118,7 @@ export function HudStage({ boxes, detail, mirror, style }: HudStageProps) {
         )}
       </div>
 
-      {session.started && (
+      {live && (
         <div
           className={styles.controls}
           style={{
@@ -115,22 +129,30 @@ export function HudStage({ boxes, detail, mirror, style }: HudStageProps) {
             ["--hud-scale" as string]: fit.scale,
           }}
         >
-          <LivePill connected={session.connected} camera={session.camera} health={session.health} />
-          <button
-            type="button"
-            className={styles.describeButton}
-            onClick={session.describe}
-            disabled={session.describing || !session.connected}
-          >
-            {session.describing ? "Describing..." : "Describe scene"}
-          </button>
-          <button type="button" className={styles.stopButton} onClick={session.stop}>
-            Stop
-          </button>
+          <LivePill
+            connected={demo || session.connected}
+            camera={demo || session.camera}
+            health={session.health}
+          />
+          {!demo && (
+            <>
+              <button
+                type="button"
+                className={styles.describeButton}
+                onClick={session.describe}
+                disabled={session.describing || !session.connected}
+              >
+                {session.describing ? "Describing..." : "Describe scene"}
+              </button>
+              <button type="button" className={styles.stopButton} onClick={session.stop}>
+                Stop
+              </button>
+            </>
+          )}
         </div>
       )}
 
-      {!session.started && (
+      {!live && (
         <div className={styles.startWrap}>
           <h1 className={styles.startTitle}>See what the camera sees</h1>
           <p className={styles.startLead}>

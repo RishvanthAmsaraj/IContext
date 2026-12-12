@@ -10,6 +10,38 @@ const LIFT = 0.18;
  *  its label, which is the one thing the HUD exists to show. */
 const EDGE = 8;
 
+/**
+ * Stage areas the HUD's own chrome occupies, in stage px. A tag that would land
+ * inside one is moved below it rather than drawn underneath: the pill and the
+ * panel are fixed furniture, and a label hidden behind them is a label lost.
+ *
+ * These are measured from the rendered pill and panel, not assumed: the pill's
+ * width depends on which features are live, so a fixed guess goes stale.
+ */
+function measureReserved(): { left: number; top: number; right: number; bottom: number }[] {
+  if (typeof document === "undefined") return [];
+  const stage = document.querySelector("[data-hud-stage]");
+  if (!stage) return [];
+  const stageRect = stage.getBoundingClientRect();
+  const scale = stageRect.width / STAGE_WIDTH;
+  if (scale <= 0) return [];
+  const areas = [];
+  // The pill lives in the unscaled controls layer, so its rect is in screen px
+  // while tags are in stage px; convert into stage space to compare.
+  for (const selector of ['[data-hud-chrome="pill"]', '[data-hud-chrome="panel"]']) {
+    const el = document.querySelector(selector);
+    if (!el) continue;
+    const r = el.getBoundingClientRect();
+    areas.push({
+      left: (r.left - stageRect.left) / scale - 8,
+      top: (r.top - stageRect.top) / scale - 8,
+      right: (r.right - stageRect.left) / scale + 8,
+      bottom: (r.bottom - stageRect.top) / scale + 8,
+    });
+  }
+  return areas;
+}
+
 interface StageTagProps {
   className: string;
   centerX: number;
@@ -26,7 +58,12 @@ function StageTag({ className, centerX, y, children }: StageTagProps) {
     const width = el.offsetWidth;
     const height = el.offsetHeight;
     const left = Math.min(Math.max(centerX - width / 2, EDGE), STAGE_WIDTH - EDGE - width);
-    const top = Math.min(Math.max(y - height, EDGE), STAGE_HEIGHT - EDGE - height);
+    let top = Math.min(Math.max(y - height, EDGE), STAGE_HEIGHT - EDGE - height);
+    for (const area of measureReserved()) {
+      const overlaps =
+        left < area.right && left + width > area.left && top < area.bottom && top + height > area.top;
+      if (overlaps) top = Math.min(area.bottom + 4, STAGE_HEIGHT - EDGE - height);
+    }
     // Written directly rather than via transform: a transform under the stage's
     // scale would blur the pixel type.
     el.style.left = `${left}px`;
