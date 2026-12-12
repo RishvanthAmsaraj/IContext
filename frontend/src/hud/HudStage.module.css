@@ -47,7 +47,8 @@
   justify-content: center;
   gap: 18px;
   text-align: center;
-  padding: 24px;
+  /* Leave room for the floating navigation at the bottom of the live view. */
+  padding: 24px 24px 96px;
 }
 
 .startTitle {
@@ -134,7 +135,7 @@
 .log {
   position: absolute;
   left: 40px;
-  bottom: 40px;
+  bottom: 96px;
   width: 440px;
   display: flex;
   flex-direction: column;

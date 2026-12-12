@@ -57,8 +57,28 @@ which ones are live:
 
 ```json
 {"status":"ok","detector":"ultralytics-yolo26n.pt","pose":"mediapipe",
- "describer":"off","interaction":"on","frames":0}
+ "describer":"florence-2","interaction":"on","frames":0,"store":":memory:"}
 ```
+
+There is also a mock server that speaks the entire contract from memory, with
+no models and no database, for working on the frontend:
+
+```bash
+uv run uvicorn icontext.mock.app:app --port 8000
+```
+
+### Platform notes
+
+The pins in `pyproject.toml` were each found by running the stack, not by
+reading version tables. On Intel Mac specifically:
+
+- **torch** stops at 2.2.2: PyTorch no longer publishes x86_64 macOS wheels.
+- **transformers** must be 4.46: 5.x requires torch ≥ 2.6 and refuses to load,
+  and 4.47+ breaks Florence-2's remote code.
+- **sentencepiece** must be below 0.2.3, which dropped its macOS x86_64 wheel.
+
+On Apple Silicon or Linux none of these apply. Measured on a 2-core i5-7360U:
+detection and pose about 0.35 s per frame, Florence-2 about 23 s per caption.
 
 ---
 
@@ -87,6 +107,24 @@ Tune the display from the URL, with no rebuild:
 | `?detail=0` | Hide confidence and track ID |
 | `?mirror=1` | Mirror the video and its boxes |
 
+The other pages are reached from the navigation: `#queue` for things to name and
+`#sessions` for run history.
+
+---
+
+## The label-later queue
+
+Every object the pipeline sees is stored with a **nullable** owner, so an
+unrecognised thing is a normal row rather than a special case. The queue is then
+a query (`WHERE owner IS NULL`), not a migration.
+
+Name a sighting and it leaves the queue for good; a second name is refused with
+a 409, because one thing cannot be two things. Discard removes it entirely.
+
+Only the first sighting of each tracked object is written: at three frames a
+second a stream would otherwise produce 180 identical rows a minute and bury
+the queue.
+
 ---
 
 ## Architecture
@@ -107,14 +145,18 @@ src/icontext/
 │   ├── detector.py    The Detector protocol and its validators
 │   └── fakes.py       A deterministic detector that needs no weights
 ├── backend/
-│   ├── app.py         FastAPI app, /health, /api/analyze
+│   ├── app.py         FastAPI app, /health, /api/analyze, the queue
 │   ├── live.py        One WebSocket, one pipeline, one writer
-│   ├── perception/    Detector, tracker, interaction, pipeline
-│   └── context/       Rule engine, optional VLM describer
+│   ├── store.py       SQLite sessions, sightings and the fact log
+│   ├── perception/    Detector, pose, tracker, interaction, pipeline
+│   └── context/       Rule engine, Florence-2 describer
+└── mock/              In-memory server that speaks the contract
 
 frontend/src/
 ├── api/contract.ts    The TypeScript copy of contract/
+├── api/queue.ts       The label-later queue
 ├── hud/               The live view: geometry, tracker, tags, panel
+├── pages/             The label-later queue and session history
 └── styles/tokens.css  Every design token
 ```
 
@@ -143,14 +185,17 @@ and the whole backend runs against `FakeDetector` with nothing installed.
 ## Development
 
 ```bash
-uv run pytest              # 45 tests
+uv run pytest                    # 91 tests
+uv run pytest -m "not slow"      # skip the Florence-2 download
 uv run ruff check src tests
 cd frontend && npm run typecheck
 ```
 
 The tests pin behaviour rather than implementation: the margin rule, label
-stickiness, re-identification, the interaction vote thresholds, and the
-WebSocket's promise that every frame gets exactly one answer.
+stickiness, re-identification, the interaction vote thresholds, the queue's
+one-name-per-sighting rule, and the WebSocket's promise that every frame gets
+exactly one answer. The real-model tests skip cleanly when the extras are not
+installed, so the suite runs anywhere.
 
 Without a camera, `?demo=1` renders the real components over a fixed scene, and
 the fake detector lets the whole stack run with no weights.

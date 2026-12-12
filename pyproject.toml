@@ -63,6 +63,7 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 asyncio_mode = "auto"
 filterwarnings = ["ignore::DeprecationWarning"]
+markers = ["slow: needs a model download or a long CPU run; deselect with -m 'not slow'"]
 
 [tool.ruff]
 line-length = 100
