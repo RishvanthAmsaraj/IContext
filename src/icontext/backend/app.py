@@ -7,6 +7,7 @@ origin, so the browser never needs a second host or a CORS grant.
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket
@@ -17,6 +18,7 @@ from ..contract import FrameGeometry
 from ..contract.fakes import FakeDetector
 from .live import LiveSession
 from .perception.pipeline import Pipeline
+from .store import Store
 
 log = logging.getLogger(__name__)
 
@@ -69,10 +71,21 @@ def build_pipeline(detector_name: str = "auto") -> Pipeline:
     )
 
 
-def create_app(detector_name: str = "auto", pipeline: Pipeline | None = None) -> FastAPI:
-    """Build the app. Pass a `pipeline` to control exactly what runs (tests do)."""
+def create_app(
+    detector_name: str = "auto",
+    pipeline: Pipeline | None = None,
+    store: Store | None = None,
+) -> FastAPI:
+    """Build the app.
+
+    Pass `pipeline` and `store` to control exactly what runs; tests do, and so
+    does anyone who wants the server up without writing to disk.
+    """
     app = FastAPI(title="IContext", version="0.2.0")
-    state = {"pipeline": pipeline if pipeline is not None else build_pipeline(detector_name)}
+    state = {
+        "pipeline": pipeline if pipeline is not None else build_pipeline(detector_name),
+        "store": store if store is not None else Store(os.environ.get("ICONTEXT_DB", ":memory:")),
+    }
 
     @app.get("/health")
     def health() -> JSONResponse:
@@ -85,12 +98,13 @@ def create_app(detector_name: str = "auto", pipeline: Pipeline | None = None) ->
                 "describer": detail["describer"],
                 "interaction": detail["interaction"],
                 "frames": int(detail["frames"]),
+                "store": state["store"].path,
             }
         )
 
     @app.websocket("/live")
     async def live(websocket: WebSocket) -> None:
-        await LiveSession(websocket, state["pipeline"]).run()
+        await LiveSession(websocket, state["pipeline"], state["store"]).run()
 
     @app.post("/api/analyze")
     async def analyze(payload: dict) -> JSONResponse:
@@ -117,6 +131,53 @@ def create_app(detector_name: str = "auto", pipeline: Pipeline | None = None) ->
                 "events": [e.model_dump(mode="json") for e in result.events],
             }
         )
+
+    # --- the label-later queue ---------------------------------------------
+
+    @app.get("/api/queue")
+    def queue(limit: int = 100) -> JSONResponse:
+        """Everything the pipeline saw that nobody has named yet."""
+        return JSONResponse(
+            {
+                "sightings": [
+                    {
+                        "id": s.id,
+                        "seen_at": s.seen_at,
+                        "label": s.label,
+                        "display_name": s.display_name,
+                        "confidence": s.confidence,
+                        "box": s.box,
+                        "reclassified": s.reclassified,
+                    }
+                    for s in state["store"].unlabelled(limit)
+                ]
+            }
+        )
+
+    @app.post("/api/queue/{sighting_id}/label")
+    def label(sighting_id: int, payload: dict) -> JSONResponse:
+        """Name a sighting. 409 when it was already named."""
+        name = str(payload.get("name", "")).strip()
+        if not name:
+            return JSONResponse({"ok": False, "error": "a name is required"}, status_code=400)
+        if not state["store"].label_sighting(sighting_id, name):
+            return JSONResponse(
+                {"ok": False, "error": "already labelled, or no such sighting"}, status_code=409
+            )
+        return JSONResponse({"ok": True})
+
+    @app.delete("/api/queue/{sighting_id}")
+    def discard(sighting_id: int) -> JSONResponse:
+        state["store"].discard_sighting(sighting_id)
+        return JSONResponse({"ok": True})
+
+    @app.get("/api/sessions")
+    def sessions(limit: int = 50) -> JSONResponse:
+        return JSONResponse({"sessions": state["store"].sessions(limit)})
+
+    @app.get("/api/facts/{subject}")
+    def facts(subject: str, limit: int = 50) -> JSONResponse:
+        return JSONResponse({"facts": state["store"].facts(subject, limit)})
 
     if FRONTEND_DIST.is_dir():
         app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")

@@ -16,6 +16,10 @@ from ...contract.detector import DetectorSpec
 log = logging.getLogger(__name__)
 
 DEFAULT_WEIGHTS = "yolo26n.pt"
+# Naming the tracker explicitly matters. With `persist=True` and no tracker
+# argument, Ultralytics returns no boxes on the first frame of a session, which
+# looks exactly like a model that cannot see anything.
+DEFAULT_TRACKER = "bytetrack.yaml"
 
 
 class YoloDetector:
@@ -32,11 +36,13 @@ class YoloDetector:
         tentative_threshold: float = 0.45,
         confirm_threshold: float = 0.62,
         device: str | None = None,
+        tracker: str = DEFAULT_TRACKER,
     ) -> None:
         from ultralytics import YOLO
 
         self._model = YOLO(weights)
         self._device = device
+        self._tracker = tracker
         labels = tuple(sorted(self._model.names.values()))
         self._spec = DetectorSpec(
             model=f"ultralytics-{weights}",
@@ -60,10 +66,15 @@ class YoloDetector:
             raise ValueError("could not decode the frame as an image")
 
         height, width = frame.shape[:2]
+        # Ultralytics assumes a numpy array is already RGB, while OpenCV decodes
+        # to BGR. Passing BGR straight in makes it detect nothing at all: the
+        # channels are swapped, so every object looks wrong. Convert first.
+        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         results = self._model.track(
-            frame,
+            rgb,
             conf=self._spec.confidence_floor,
             persist=True,
+            tracker=self._tracker,
             verbose=False,
             device=self._device,
         )

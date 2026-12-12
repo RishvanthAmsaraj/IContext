@@ -24,10 +24,28 @@ dependencies = [
 [project.optional-dependencies]
 # The real detector. Kept optional so the API, tests and mock run without it.
 detect = ["ultralytics>=8.4"]
-# Pose, hands and face landmarks.
-pose = ["mediapipe>=0.10.18"]
-# Florence-2 scene descriptions.
-describe = ["transformers>=4.46", "torch>=2.2", "torchvision>=0.17", "timm>=0.9", "einops>=0.7", "pillow>=10"]
+# Pose, hands and face landmarks. sentencepiece is pinned because 0.2.3 dropped
+# its macOS x86_64 wheel and has to build from source, which needs cmake and a
+# C++ toolchain; 0.2.2 ships a wheel for that platform.
+pose = ["mediapipe>=0.10.18", "sentencepiece>=0.2.0,<0.2.3; sys_platform == 'darwin' and platform_machine == 'x86_64'"]
+# Florence-2 scene descriptions. Three pins matter on Intel Mac, each found by
+# running it rather than by reading a version table:
+#   - torch: PyTorch stopped publishing x86_64 macOS wheels after 2.2.2.
+#   - transformers: 5.x requires torch >= 2.6 and refuses to load at all below
+#     it, which silently disables the describer.
+#   - transformers 4.47+: Florence-2's remote code lacks `_supports_sdpa`, which
+#     newer versions require, so the model fails to load. 4.46 is the newest
+#     release that loads it.
+describe = [
+  "transformers>=4.46,<4.47",
+  "torch>=2.2",
+  "torchvision>=0.17",
+  "timm>=0.9",
+  "einops>=0.7",
+  "pillow>=10",
+  "torch<=2.2.2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+  "torchvision<=0.17.2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
 dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "httpx>=0.27", "ruff>=0.6"]
 
 [project.urls]

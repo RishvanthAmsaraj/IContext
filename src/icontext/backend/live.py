@@ -28,10 +28,12 @@ from ..contract import (
     FrameGeometry,
     FrameMessage,
     HealthMessage,
+    PresentMessage,
     ServerMessage,
     SessionSavedMessage,
 )
 from .perception.pipeline import Pipeline
+from .store import Store
 
 log = logging.getLogger(__name__)
 
@@ -48,9 +50,10 @@ IDLE_SECONDS = 120.0
 class LiveSession:
     """One connection's worth of state."""
 
-    def __init__(self, websocket: WebSocket, pipeline: Pipeline) -> None:
+    def __init__(self, websocket: WebSocket, pipeline: Pipeline, store: Store | None = None) -> None:
         self._ws = websocket
         self._pipeline = pipeline
+        self._store = store
         self._outbound: asyncio.Queue[ServerMessage] = asyncio.Queue()
         self._writer: asyncio.Task[None] | None = None
         self._started = time.monotonic()
@@ -58,10 +61,16 @@ class LiveSession:
         self._events = 0
         self._last_image: bytes | None = None
         self._geometry: FrameGeometry | None = None
+        self._session_id: int | None = None
+        # Sightings already written this session, keyed by track ID. Without
+        # this a 3 fps stream would write 180 identical rows a minute.
+        self._recorded: set[tuple[int | None, str]] = set()
 
     async def run(self) -> None:
         await self._ws.accept()
         self._writer = asyncio.create_task(self._drain())
+        if self._store is not None:
+            self._session_id = self._store.start_session(self._pipeline.spec.model)
         try:
             await self._send(_health(self._pipeline))
             while True:
@@ -123,6 +132,7 @@ class LiveSession:
         await self._send(result.present)
         for event in result.events:
             await self._send(event)
+        self._record(result.present)
 
     async def _on_describe(self, detailed: bool) -> None:
         if self._pipeline.describer is None:
@@ -142,6 +152,29 @@ class LiveSession:
             await self._send(ErrorMessage(message=f"scene description failed: {exc}"))
             return
         await self._send(CaptionMessage(text=text, final=True, objects=objects))
+
+    def _record(self, present: PresentMessage) -> None:
+        """Write each newly seen object to the label-later queue.
+
+        Only the first sighting of a given (track, label) is written. A stream
+        at three frames a second would otherwise produce 180 identical rows a
+        minute and bury the queue.
+        """
+        if self._store is None or self._session_id is None:
+            return
+        for detection in present.detections:
+            key = (detection.track_id, detection.display_name)
+            if key in self._recorded:
+                continue
+            self._recorded.add(key)
+            self._store.add_sighting(
+                session_id=self._session_id,
+                label=detection.label,
+                display_name=detection.display_name,
+                confidence=detection.confidence,
+                box=detection.box.model_dump(),
+                reclassified=detection.reclassified,
+            )
 
     async def _send(self, message: ServerMessage) -> None:
         await self._outbound.put(message)
@@ -169,6 +202,8 @@ class LiveSession:
                     )
                 ).decode()
             )
+        if self._store is not None and self._session_id is not None:
+            self._store.end_session(self._session_id, self._pipeline.frames)
         self._pipeline.reset()
 
 
