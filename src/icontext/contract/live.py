@@ -16,6 +16,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .geometry import Box, FrameGeometry
+from .scene import PersonRead, SceneEdge, SceneObject
 
 
 class DetectionState(StrEnum):
@@ -130,6 +131,16 @@ class PresentMessage(BaseModel):
         default_factory=list, description="Distinct display names, for the object strip."
     )
     context: str = Field(default="", description="Rule-derived scene context.")
+    reads: list[PersonRead] = Field(
+        default_factory=list,
+        description="Posture, movement and visible facial shape for each person.",
+    )
+    edges: list[SceneEdge] = Field(
+        default_factory=list, description="Relations between scene objects."
+    )
+    scene: list[SceneObject] = Field(
+        default_factory=list, description="Scene objects with depth and source."
+    )
     latency_ms: float = Field(
         default=0.0, ge=0.0, description="Server-side time from frame in to this message out."
     )

@@ -5,7 +5,7 @@
  * exists so the overlay can be reviewed and compared without hardware attached.
  */
 
-import type { Box, DetectionState } from "../api/contract";
+import type { Box, DetectionState, PersonRead } from "../api/contract";
 
 export interface DemoDetection {
   trackId: number;
@@ -65,3 +65,20 @@ export const DEMO_DETECTIONS: DemoDetection[] = [
 export const DEMO_CONTEXT = "Someone is likely working at a desk with a keyboard and mouse.";
 export const DEMO_OBJECTS = ["person", "cell phone", "laptop", "cup"];
 export const DEMO_PEOPLE = [{ track_id: 1, description: "a person has their hands near their face", has_face: true }];
+
+export const DEMO_READS: PersonRead[] = [
+  {
+    track_id: 1,
+    box: { x: 560, y: 250, width: 270, height: 450 },
+    action: "standing",
+    action_confidence: 0.86,
+    movement: "still",
+    movement_speed: 0.0,
+    expressions: ["smile_shape"],
+    expression_strength: { smile_shape: 0.62 },
+    facing: "camera",
+    depth: "near",
+    hands: 1,
+    description: "standing, still, mouth in a smile shape",
+  },
+];

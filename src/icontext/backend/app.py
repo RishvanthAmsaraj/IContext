@@ -63,11 +63,32 @@ def build_pipeline(detector_name: str = "auto") -> Pipeline:
     except Exception as exc:  # noqa: BLE001
         log.warning("scene describer unavailable (%s); continuing without it", exc)
 
+    depth = None
+    try:
+        from .perception.depth import DepthEstimator
+
+        depth = DepthEstimator()
+    except Exception as exc:  # noqa: BLE001
+        log.warning("depth stage unavailable (%s); continuing without it", exc)
+
+    # The open-vocabulary tier rides on the describer's model, so it costs
+    # nothing extra to load; it only costs time when it runs.
+    open_vocab = None
+    if describer is not None:
+        try:
+            from .perception.open_vocab import OpenVocabularyDetector
+
+            open_vocab = OpenVocabularyDetector(describer)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("open-vocabulary stage unavailable (%s)", exc)
+
     return Pipeline(
         detector=detector,
         pose=pose,
         describer=describer,
         interaction=InteractionEngine() if pose is not None else None,
+        depth=depth,
+        open_vocab=open_vocab,
     )
 
 
@@ -97,6 +118,8 @@ def create_app(
                 "pose": detail["pose"],
                 "describer": detail["describer"],
                 "interaction": detail["interaction"],
+                "depth": detail["depth"],
+                "open_vocab": detail["open_vocab"],
                 "frames": int(detail["frames"]),
                 "store": state["store"].path,
             }
@@ -129,6 +152,11 @@ def create_app(
                 "ok": True,
                 "present": result.present.model_dump(mode="json"),
                 "events": [e.model_dump(mode="json") for e in result.events],
+                "scene": {
+                    "objects": [o.model_dump(mode="json") for o in result.scene_objects],
+                    "edges": [e.model_dump(mode="json") for e in result.scene_edges],
+                    "people": [p.model_dump(mode="json") for p in result.people],
+                },
             }
         )
 

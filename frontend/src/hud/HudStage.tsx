@@ -54,6 +54,7 @@ export function HudStage({ boxes, detail, mirror, demo, style }: HudStageProps) 
   const context = demo ? DEMO_SCENE.context : (session.present?.context ?? "");
   const objects = demo ? DEMO_SCENE.objects : (session.present?.objects ?? []);
   const people = demo ? DEMO_SCENE.people : (session.present?.people ?? []);
+  const reads = demo ? DEMO_SCENE.reads : (session.present?.reads ?? []);
 
   // Driven by a ResizeObserver on the element, not window.resize, so a kiosk
   // shell or device emulation is caught too.
@@ -101,6 +102,7 @@ export function HudStage({ boxes, detail, mirror, demo, style }: HudStageProps) 
             context={context}
             objects={objects}
             people={people}
+            reads={reads}
             fps={demo ? 3.0 : session.fps}
             latencyMs={demo ? 12 : (session.present?.latency_ms ?? 0)}
             detections={tracks.length}

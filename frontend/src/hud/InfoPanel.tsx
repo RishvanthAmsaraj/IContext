@@ -1,17 +1,27 @@
-import type { PersonState } from "../api/contract";
+import type { PersonRead, PersonState } from "../api/contract";
 import styles from "./InfoPanel.module.css";
+import { PersonReads } from "./PersonReads";
 
 interface InfoPanelProps {
   context: string;
   objects: string[];
   people: PersonState[];
+  reads: PersonRead[];
   fps: number;
   latencyMs: number;
   detections: number;
 }
 
 /** The glass panel: what the scene is, what is in it, and what it costs. */
-export function InfoPanel({ context, objects, people, fps, latencyMs, detections }: InfoPanelProps) {
+export function InfoPanel({
+  context,
+  objects,
+  people,
+  reads,
+  fps,
+  latencyMs,
+  detections,
+}: InfoPanelProps) {
   const hasContent = Boolean(context) || objects.length > 0;
   return (
     <aside className={styles.panel} data-hud-chrome="panel" aria-label="Scene summary">
@@ -32,7 +42,14 @@ export function InfoPanel({ context, objects, people, fps, latencyMs, detections
           </div>
         </>
       )}
-      {people.length > 0 && (
+      {reads.length > 0 && (
+        <>
+          <span className={styles.divider} aria-hidden="true" />
+          <h2 className={styles.title}>People</h2>
+          <PersonReads reads={reads} />
+        </>
+      )}
+      {reads.length === 0 && people.length > 0 && (
         <>
           <span className={styles.divider} aria-hidden="true" />
           <p className={styles.empty}>{people.map((p) => p.description).join(" · ")}</p>

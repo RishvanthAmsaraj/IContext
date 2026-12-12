@@ -20,6 +20,13 @@ class PoseResult:
     nose: tuple[float, float] | None = None
     has_face: bool = False
     people: list = field(default_factory=list)
+    # Raw landmarks, for the stages that read posture and facial geometry.
+    # MediaPipe returns normalized coordinates, so callers scale by frame size.
+    pose_landmarks: object | None = None
+    face_landmarks: object | None = None
+    # One entry per person found. MediaPipe's pose model reads a single body per
+    # image, so several people are found by running it on each person's crop.
+    bodies: list = field(default_factory=list)
 
 
 @runtime_checkable
@@ -29,7 +36,13 @@ class PoseStage(Protocol):
     @property
     def name(self) -> str: ...
 
-    def analyse(self, image: bytes) -> PoseResult: ...
+    def analyse(self, image: bytes, person_boxes: list | None = None) -> PoseResult:
+        """Landmarks for one frame.
+
+        `person_boxes` lets the stage crop to a head to find a face; without
+        them a wide shot hides every face from face mesh.
+        """
+        ...
 
 
 @runtime_checkable

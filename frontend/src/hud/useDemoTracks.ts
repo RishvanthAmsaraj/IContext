@@ -6,7 +6,13 @@
  */
 
 import { useDetectionTracks, type DetectionSnapshot, type TrackView } from "./tracker";
-import { DEMO_CONTEXT, DEMO_DETECTIONS, DEMO_OBJECTS, DEMO_PEOPLE } from "./demo";
+import {
+  DEMO_CONTEXT,
+  DEMO_DETECTIONS,
+  DEMO_OBJECTS,
+  DEMO_PEOPLE,
+  DEMO_READS,
+} from "./demo";
 
 export function useDemoTracks(): TrackView[] {
   const snapshot: DetectionSnapshot = {
@@ -25,4 +31,9 @@ export function useDemoTracks(): TrackView[] {
   return useDetectionTracks(snapshot);
 }
 
-export const DEMO_SCENE = { context: DEMO_CONTEXT, objects: DEMO_OBJECTS, people: DEMO_PEOPLE };
+export const DEMO_SCENE = {
+  context: DEMO_CONTEXT,
+  objects: DEMO_OBJECTS,
+  people: DEMO_PEOPLE,
+  reads: DEMO_READS,
+};
