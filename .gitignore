@@ -1,63 +1,32 @@
-# Byte-compiled / optimized / DLL files
+# Python
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-
-# Distribution / packaging
+.venv/
+.venv*/
+*.egg-info/
 build/
 dist/
-*.egg-info/
-*.egg
-
-# Virtual environments
-.venv/
-venv/
-env/
-ENV/
-
-# Python version file (managed by pyenv)
-.python-version
-
-# Model files (large binary files)
-*.pt
-*.onnx
-*.h5
-*.weights
-
-# Output results (generated at runtime)
-results/*.jpg
-results/*.png
-results/*.mp4
-
-# Environment variables
-.env
-.env.local
-.env.*.local
-
-# IDE and editor configurations
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
-
-# OS-specific files
-.DS_Store
-Thumbs.db
-
-# Cache directories
-.cache/
 .pytest_cache/
-.mypy_cache/
 .ruff_cache/
 
-# Logs
-*.log
-logs/
+# Node
+node_modules/
+frontend/dist/
 
-# Temporary files
-*.tmp
-*.bak
-*.swpbus.jpg
-zidane.jpg
+# Environment
+.env
+.env.local
+
+# Models and media (downloaded, never committed)
+*.pt
+*.onnx
+*.hef
+models/
+results/
+data/
+captures/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
