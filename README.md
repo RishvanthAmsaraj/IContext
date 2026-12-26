@@ -17,12 +17,40 @@ evidence has accumulated.
 | Capability | How it works |
 |---|---|
 | **Object detection and tracking** | YOLO with persistent track IDs |
+| **Open-vocabulary detection** | Florence-2 finds things COCO's 80 classes cannot, such as a human face |
+| **Body action** | 33 pose landmarks separate standing, sitting, walking, arms raised, waving, reaching, leaning and crouching |
+| **Movement** | Position history over time separates still, slow, moving and fast |
+| **Facial geometry** | 468 face landmarks read mouth, brow and eye shape |
+| **Relative depth** | Depth Anything V2 orders what is nearer the camera |
+| **Scene graph** | Nine relation types between objects, computed from geometry |
 | **Person analysis** | MediaPipe pose, hands and face landmarks |
 | **Hand-object interaction** | Hand proximity, nose distance and finger curl decide *holding*, *typing* or *phone to ear* |
 | **Action-based reclassification** | A `remote` held to an ear becomes a `cell phone` after sustained evidence |
 | **Re-identification** | An object that is briefly occluded keeps its identity and history |
-| **Scene reasoning** | An auditable rule engine, plus optional Florence-2 descriptions |
+| **Scene reasoning** | Sentences read off the scene graph, so every claim traces to geometry |
 | **Never a wrong label** | A name is shown only when the detector is confident *and* the runner-up is clearly worse |
+
+### What it will not claim
+
+Facial output describes **visible shape, not emotion**. The system can see that
+a mouth curves upward; whether that means happiness is not something a camera
+can observe. The vocabulary contains no emotion words, and a test enforces it.
+
+Depth is **relative, not metric**. It can say one thing is in front of another,
+never that something is 2.3 m away.
+
+---
+
+## Two tiers, on purpose
+
+| Tier | Runs | Cost on an Intel i5 | Contains |
+|---|---|---|---|
+| **Fast** | every frame | about 0.4 s | detection, tracking, pose, face, hands, scene graph |
+| **Slow** | on a keyframe, cached | about 18 s, then free | Florence-2 open vocabulary, depth |
+
+The slow tier is rate-limited and measured from when a pass *finishes*, so a
+slow pass cannot make the next frame due immediately. This is what keeps a
+two-core CPU usable while still reading the scene deeply.
 
 ---
 
@@ -57,7 +85,8 @@ which ones are live:
 
 ```json
 {"status":"ok","detector":"ultralytics-yolo26n.pt","pose":"mediapipe",
- "describer":"florence-2","interaction":"on","frames":0,"store":":memory:"}
+ "describer":"florence-2","interaction":"on","depth":"depth-anything-v2-small",
+ "open_vocab":"florence-2-open","frames":0,"store":":memory:"}
 ```
 
 There is also a mock server that speaks the entire contract from memory, with
@@ -132,9 +161,14 @@ the queue.
 ```
 browser camera ──JPEG──▶ FastAPI /live WebSocket
                               │
-                    detector ──▶ tracker ──▶ interaction ──▶ rules
+              fast tier ──────┤ detector ─▶ tracker ─▶ interaction
+              (every frame)   │ pose ─▶ body action, movement, face
+                              │ scene graph ─▶ relations
                               │
-                    present ◀─┘  (every frame gets exactly one answer)
+              slow tier ──────┤ open-vocabulary detection
+              (keyframe)      │ relative depth
+                              │
+                    present ◀──┘  (every frame gets exactly one answer)
 ```
 
 ```
@@ -142,14 +176,27 @@ src/icontext/
 ├── contract/          The wire types both sides agree on
 │   ├── geometry.py    Box, FrameGeometry
 │   ├── live.py        The WebSocket protocol, both directions
+│   ├── scene.py       Scene objects, edges, person reads
 │   ├── detector.py    The Detector protocol and its validators
 │   └── fakes.py       A deterministic detector that needs no weights
 ├── backend/
 │   ├── app.py         FastAPI app, /health, /api/analyze, the queue
 │   ├── live.py        One WebSocket, one pipeline, one writer
 │   ├── store.py       SQLite sessions, sightings and the fact log
-│   ├── perception/    Detector, pose, tracker, interaction, pipeline
-│   └── context/       Rule engine, Florence-2 describer
+│   ├── perception/
+│   │   ├── detectors.py   YOLO behind the Detector protocol
+│   │   ├── pose.py        One body per person crop, face from the head region
+│   │   ├── actions.py     Posture from geometry, movement from history
+│   │   ├── face.py        Visible facial shape, never an emotion
+│   │   ├── scene_graph.py Relations between objects
+│   │   ├── depth.py       Relative depth from Depth Anything V2
+│   │   ├── open_vocab.py  Florence-2 beyond COCO's classes
+│   │   ├── tracker.py     Confidence policy and re-identification
+│   │   ├── interaction.py Hand-object action scoring
+│   │   └── pipeline.py    Runs both tiers, degrades instead of failing
+│   └── context/
+│       ├── reasoning.py   Reads the graph into sentences
+│       └── describer.py   Florence-2 scene descriptions
 └── mock/              In-memory server that speaks the contract
 
 frontend/src/
